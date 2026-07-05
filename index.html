@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aktien-Dashboard</title>
+<script>
+  // Theme fruehestmoeglich setzen (verhindert Hell-Blitzer beim Laden)
+  (function(){ try { var t = localStorage.getItem("dash.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch(e){} })();
+</script>
+<style>
+  :root {
+    --bg: #0a0e17;
+    --bg2: #0c111d;
+    --card: #121a2b;
+    --card2: #172136;
+    --line: #24314a;
+    --text: #e9edf6;
+    --muted: #8a94ab;
+    --accent: #5aa0f2;
+    --accent2: #7cc0ff;
+    --accent-deep: #2f6fd6;
+    --grad: linear-gradient(135deg, #3f7fe0, #74baff);
+    --green: #3ecf8e;
+    --red: #ff6b6b;
+    --amber: #ffce5c;
+    --sheen: rgba(255,255,255,0.04);
+  }
+  [data-theme="light"] {
+    --bg: #eef2f9;
+    --bg2: #e7edf7;
+    --card: #ffffff;
+    --card2: #f5f8fd;
+    --line: #dde5f1;
+    --text: #17202f;
+    --muted: #5c6678;
+    --accent: #2f6fd6;
+    --accent2: #4d9bff;
+    --accent-deep: #235bb0;
+    --grad: linear-gradient(135deg, #2f6fd6, #5aa0f2);
+    --green: #12a970;
+    --red: #e5484d;
+    --amber: #b5820c;
+    --sheen: rgba(255,255,255,0.6);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px; transition: background .25s ease, color .25s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--grad); box-shadow: 0 2px 10px rgba(63,127,224,.45); }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: -0.2px; }
+  .brand .tag { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .theme-toggle {
+    display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+    background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 600;
+  }
+  .theme-toggle svg { width: 15px; height: 15px; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .tab {
+    background: transparent; color: var(--muted); border: none; cursor: pointer;
+    padding: 10px 16px; font-size: 14px; font-weight: 600; position: relative;
+  }
+  .tab.active { color: var(--text); }
+  .tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--grad); border-radius: 2px; }
+
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .btn { background: var(--grad); color: #fff; border: none; border-radius: 9px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 10px rgba(63,127,224,.35); }
+  .btn:disabled { opacity: .5; }
+  .status { color: var(--muted); font-size: 13px; }
+  .stamp, .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+
+  .hero { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 620px) { .hero { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+    box-shadow: inset 0 1px 0 var(--sheen);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  .card .big { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .card .row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 5px; color: var(--muted); }
+
+  .gauge-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .gauge-wrap { position: relative; width: 200px; max-width: 100%; }
+  .gauge-value { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin-top: -14px; }
+  .gauge-label { font-size: 12px; color: var(--muted); }
+  .gauge-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi .k-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .kpi .k-value { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; margin-top: 6px; }
+  .kpi .k-delta { font-size: 12px; margin-top: 6px; font-weight: 600; }
+  .up { color: var(--green); } .down { color: var(--red); } .flat { color: var(--muted); }
+
+  .totals { margin-top: 20px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+
+  .controls { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 12px; }
+  .controls label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  .controls select, .controls input {
+    background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 9px 11px; font-size: 13px; min-height: 40px;
+  }
+  .controls input[type="search"] { min-width: 160px; }
+  .screener-count { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+  th, td { padding: 11px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  thead th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; background: var(--card2); position: sticky; top: 0; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--card2); }
+  th.l, td.l { text-align: left; }
+  .name { font-weight: 600; }
+  .sym { color: var(--muted); font-size: 11px; }
+  .rank { color: var(--muted); }
+  .sector { color: var(--muted); font-size: 12px; }
+  .mut { color: var(--muted); }
+
+  .pill { display: inline-block; min-width: 40px; text-align: center; padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+  .tn { color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); }
+  .t0 { color: var(--red);   background: color-mix(in srgb, var(--red) 16%, transparent); }
+  .t2 { color: var(--amber); background: color-mix(in srgb, var(--amber) 18%, transparent); }
+  .t3 { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+  .scoreA   { color: #fff; background: var(--grad); box-shadow: 0 2px 8px rgba(63,127,224,.35); }
+  .scoreMid { color: var(--amber); background: color-mix(in srgb, var(--amber) 20%, transparent); }
+  .scoreLow { color: var(--red);   background: color-mix(in srgb, var(--red) 16%, transparent); }
+
+  .pinfo { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; margin-left:5px; border-radius:50%; background:color-mix(in srgb, currentColor 20%, transparent); color:inherit; font-size:9px; font-style:italic; font-weight:700; cursor:pointer; vertical-align:middle; }
+  .pinfo:hover, .pinfo:active { background:color-mix(in srgb, currentColor 34%, transparent); }
+  .tip { display:none; position:fixed; z-index:50; max-width:280px; background:var(--card); border:1px solid var(--line); color:var(--text); font-size:12px; padding:8px 10px; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.45); text-align:left; white-space:normal; }
+
+  .opp { color: var(--green); font-weight: 700; }
+  .err { background: color-mix(in srgb, var(--red) 12%, transparent); border: 1px solid var(--red); color: var(--red); padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; white-space: pre-wrap; }
+  .empty { background: var(--card); border: 1px solid var(--line); color: var(--muted); padding: 14px 16px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; }
+
+  details.medians { margin-top: 18px; }
+  details.medians summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; padding: 8px 0; }
+
+  .foot { color: var(--muted); font-size: 11px; margin-top: 18px; line-height: 1.5; }
+
+  button:focus-visible, .tab:focus-visible, select:focus-visible, input:focus-visible, .theme-toggle:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-ghost:hover { background: var(--card2); }
+  .btn-ghost.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+
+  .editpanel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; box-shadow: inset 0 1px 0 var(--sheen); }
+  .editpanel h3 { margin: 0 0 12px; font-size: 14px; }
+  .edit-head { display: grid; grid-template-columns: 2fr 1fr 1fr 34px; gap: 8px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; padding: 0 2px 6px; }
+  .edit-row { display: grid; grid-template-columns: 2fr 1fr 1fr 34px; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .edit-row input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 10px; font-size: 14px; min-width: 0; }
+  .edit-row .e-shares, .edit-row .e-avg { text-align: right; font-variant-numeric: tabular-nums; }
+  .e-del { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 9px; width: 34px; height: 40px; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+  .e-del:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+  .edit-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .edit-hint { font-size: 11px; color: var(--muted); margin-top: 12px; line-height: 1.5; }
+  @media (max-width: 560px) {
+    .edit-head { display: none; }
+    .edit-row { grid-template-columns: 1fr 1fr 34px; grid-template-areas: "sym sym del" "shares avg del"; }
+    .edit-row .e-sym { grid-area: sym; }
+    .edit-row .e-shares { grid-area: shares; }
+    .edit-row .e-avg { grid-area: avg; }
+    .edit-row .e-del { grid-area: del; align-self: stretch; height: auto; }
+  }
+
+  .topbar-actions { display: flex; gap: 8px; align-items: center; }
+
+  .login-overlay { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .login-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; width: 100%; max-width: 340px; box-shadow: inset 0 1px 0 var(--sheen), 0 12px 40px rgba(0,0,0,.35); }
+  .login-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 18px; }
+  .login-brand h1 { font-size: 18px; margin: 0; }
+  .login-brand .tag { font-size: 11px; color: var(--muted); }
+  .login-card input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 15px; margin-bottom: 10px; }
+  .login-card .btn { width: 100%; }
+  .login-err { color: var(--red); font-size: 13px; margin-top: 10px; min-height: 16px; text-align: center; }
+
+  .edit-search { position: relative; margin-bottom: 12px; }
+  .edit-search input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; font-size: 14px; }
+  .search-results { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); max-height: 300px; overflow-y: auto; z-index: 30; }
+  .sr-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .sr-item:last-child { border-bottom: none; }
+  .sr-item:hover { background: var(--card2); }
+  .sr-name { font-weight: 600; font-size: 14px; }
+  .sr-sym { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sr-empty { padding: 12px; color: var(--muted); font-size: 13px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        <h1>Aktien-Dashboard</h1>
+        <div class="tag">Screening-Cockpit &middot; EODHD</div>
+      </div>
+    </div>
+    <button class="theme-toggle" id="ttoggle" onclick="toggleTheme()">
+      <span id="ticon"></span><span id="tlabel">Hell</span>
+    </button>
+  </div>
+
+  <div class="tabs">
+    <button id="tab-depot" class="tab active" onclick="showTab('depot')">Depot</button>
+    <button id="tab-screener" class="tab" onclick="showTab('screener')">Screener</button>
+  </div>
+
+  <!-- ===================== DEPOT ===================== -->
+  <section id="view-depot">
+    <div class="sub" id="asof">-</div>
+    <div class="bar">
+      <button id="refresh" class="btn" onclick="loadDepot()">Aktualisieren</button>
+      <button id="edit-toggle" class="btn-ghost" onclick="toggleEdit()">Bearbeiten</button>
+      <span class="status" id="status"></span>
+    </div>
+
+    <div id="editpanel" class="editpanel" hidden>
+      <h3>Depot bearbeiten</h3>
+      <div class="edit-search">
+        <input id="edit-search-input" type="search" autocomplete="off" placeholder="Aktie per Name suchen (z. B. Apple)" oninput="onSearchInput()">
+        <div id="edit-search-results" class="search-results" hidden></div>
+      </div>
+      <div class="edit-head">
+        <span>Symbol</span><span>Stück</span><span>Einstand</span><span></span>
+      </div>
+      <div id="edit-rows"></div>
+      <button class="btn-ghost" onclick="addEditRow()">+ Titel manuell hinzufügen</button>
+      <div class="edit-actions">
+        <button class="btn" onclick="saveHoldings()">Speichern</button>
+        <button class="btn-ghost" onclick="closeEdit()">Abbrechen</button>
+        <button class="btn-ghost danger" onclick="resetHoldings()">Zurücksetzen</button>
+      </div>
+      <div class="edit-hint">Tipp: oben nach dem Firmennamen suchen und antippen - das Symbol wird automatisch eingetragen. Alternativ manuell im EODHD-Format, z. B. <b>AVGO.US</b> oder <b>RHM.XETRA</b>. Name und Währung werden automatisch erkannt. Deine Liste liegt serverseitig und ist auf jedem Gerät gleich.</div>
+    </div>
+
+    <div id="error"></div>
+    <div class="tablewrap">
+      <table id="tbl">
+        <thead>
+          <tr>
+            <th class="l">Aktie</th>
+            <th>Kurs</th>
+            <th>SMA50</th>
+            <th>SMA200</th>
+            <th>Trend</th>
+            <th>RSL</th>
+            <th>PZ</th>
+            <th>Bew.</th>
+            <th>Score A</th>
+            <th>Ziel %</th>
+            <th>Stück</th>
+            <th>Einstand</th>
+            <th>Marktwert</th>
+            <th>G/V</th>
+            <th>G/V %</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td class="l" colspan="15">Noch keine Daten - auf Aktualisieren tippen.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="totals" id="totals"></div>
+  </section>
+
+  <!-- ===================== SCREENER ===================== -->
+  <section id="view-screener" hidden>
+    <div class="stamp" id="scr-stamp">-</div>
+    <div class="bar">
+      <button class="btn" onclick="loadScreen(true)">Aktualisieren</button>
+      <span class="status" id="scr-status"></span>
+    </div>
+    <div id="scr-error"></div>
+
+    <div class="hero">
+      <div class="card gauge-card">
+        <h3>Marktbreite</h3>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 200 120" width="100%">
+            <defs>
+              <linearGradient id="garc" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#3f7fe0"/>
+                <stop offset="1" stop-color="#7cc0ff"/>
+              </linearGradient>
+            </defs>
+            <path d="M20,110 A80,80 0 0 1 180,110" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>
+            <path id="gval" d="M20,110 A80,80 0 0 1 180,110" fill="none" stroke="url(#garc)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 999"/>
+          </svg>
+          <div class="gauge-value tnum" id="gauge-value">-</div>
+        </div>
+        <div class="gauge-label">Titel über SMA200</div>
+        <div class="gauge-sub" id="gauge-sub">&nbsp;</div>
+      </div>
+      <div class="kpis" id="scr-cards"></div>
+    </div>
+
+    <div class="controls">
+      <label>Sektor
+        <select id="scr-sector"><option value="__all">Alle</option></select>
+      </label>
+      <label>Min. Score A
+        <select id="scr-min">
+          <option value="0">Alle</option>
+          <option value="6">&ge; 6</option>
+          <option value="8">&ge; 8</option>
+          <option value="9">&ge; 9</option>
+          <option value="10">&ge; 10</option>
+        </select>
+      </label>
+      <label>Sortieren
+        <select id="scr-sort">
+          <option value="scoreA">Score A</option>
+          <option value="rslScore">RSL</option>
+          <option value="trendScore">Trend</option>
+          <option value="powerScore">Power Zone</option>
+          <option value="valuationScore">Bewertung</option>
+        </select>
+      </label>
+      <label>Anzeigen
+        <select id="scr-top">
+          <option value="25">Top 25</option>
+          <option value="50" selected>Top 50</option>
+          <option value="100">Top 100</option>
+          <option value="all">Alle</option>
+        </select>
+      </label>
+      <label>Suche
+        <input id="scr-search" type="search" placeholder="Aktie oder Symbol">
+      </label>
+    </div>
+
+    <div class="screener-count" id="scr-count"></div>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="l">#</th>
+            <th class="l">Aktie</th>
+            <th class="l">Sektor</th>
+            <th>Kurs</th>
+            <th>Trend</th>
+            <th>RSL</th>
+            <th>PZ</th>
+            <th>Bew.</th>
+            <th>Score A</th>
+          </tr>
+        </thead>
+        <tbody id="scr-rows">
+          <tr><td class="l" colspan="9">Noch nicht geladen.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="medians">
+      <summary>Sektor-Mediane (Referenz für die sektor-relative Bewertung)</summary>
+      <div class="tablewrap" style="margin-top:8px">
+        <table>
+          <thead>
+            <tr><th class="l">Sektor</th><th>n</th><th class="l">Kennzahl</th><th>Median-Wert</th><th>Median Score A</th></tr>
+          </thead>
+          <tbody id="scr-medians-body"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <div id="tip" class="tip"></div>
+
+  <div class="foot">Score A ist aktuell ein Teil-Score (4 von 7 Komponenten: Trend + RSL + Power Zone + Bewertung, max 11). Die Bewertungs-Spalte "Bew." zeigt die sektorabhängige Kennzahl (PEG/EV-EBITDA/P-B/P-E); ! = Überbewertungs-Flag. Im Depot ist "Ziel %" das Analysten-Kursziel vs. aktueller Kurs (reine Konsultation, NICHT Teil von Score A); Marker &#9650; nur bei &gt;20% und intaktem Langfristtrend (Kurs über SMA200). Der Screener liest den zuletzt gespeicherten nächtlichen Lauf (Stand = letzter Börsenschluss). STARK/MITTEL/SCHWACH sind vorläufig - die echte TRADE-READY-Einstufung folgt mit allen Komponenten und den Discipline Gates. Datenquelle: EODHD via Cloudflare Worker. Keine Anlageberatung.</div>
+
+<script>
+  var WORKER = "https://eodhd-proxy.svenfor.workers.dev";
+
+  // ============ Theme ============
+  var theme = (function(){ try { return localStorage.getItem("dash.theme") || "dark"; } catch(e){ return "dark"; } })();
+  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  function updateThemeBtn() {
+    document.getElementById("ticon").innerHTML = (theme === "dark") ? SUN : MOON;
+    document.getElementById("tlabel").textContent = (theme === "dark") ? "Hell" : "Dunkel";
+  }
+  function toggleTheme() {
+    theme = (theme === "dark") ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    try { localStorage.setItem("dash.theme", theme); } catch(e){}
+    updateThemeBtn();
+  }
+
+  // ============ gemeinsame Helfer ============
+  function fmt(n, dec) {
+    if (n === null || n === undefined || isNaN(n)) return "-";
+    return Number(n).toLocaleString("de-DE", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  }
+  function sign(n) { return (n > 0 ? "+" : "") + fmt(n, 2); }
+  function cls(n) { return n > 0 ? "up" : (n < 0 ? "down" : "flat"); }
+  function numTxt(n) {
+    if (n === null || n === undefined || isNaN(n)) return "-";
+    var r = Math.round(n * 10) / 10;
+    return (Number.isInteger(r) ? r : r.toString().replace(".", ","));
+  }
+  function median(arr) {
+    var a = [];
+    for (var i = 0; i < arr.length; i++) { var v = arr[i]; if (v !== null && v !== undefined && !isNaN(v)) a.push(Number(v)); }
+    if (!a.length) return null;
+    a.sort(function (x, y) { return x - y; });
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  function trendPill(s) { if (s === null || s === undefined) return '<span class="pill tn">-</span>'; var c = s >= 3 ? "t3" : (s >= 1 ? "t2" : "t0"); return '<span class="pill ' + c + '">' + s + '/3</span>'; }
+  function rslText(s) { var r = Math.round(s * 10) / 10; return (Number.isInteger(r) ? r : r.toString().replace(".", ",")) + "/3"; }
+  function rslPill(s) { if (s === null || s === undefined) return '<span class="pill tn">-</span>'; var c = s >= 2 ? "t3" : (s >= 1 ? "t2" : "t0"); return '<span class="pill ' + c + '">' + rslText(s) + '</span>'; }
+  function pzPill(s) { if (s === null || s === undefined) return '<span class="pill tn">-</span>'; var c = s >= 2 ? "t3" : (s >= 1 ? "t2" : "t0"); return '<span class="pill ' + c + '">' + s + '/2</span>'; }
+  function scoreAPill(score, max, klass) {
+    if (score === null || score === undefined || !max) return '<span class="pill tn">-</span>';
+    var c = klass === "STARK" ? "scoreA" : (klass === "MITTEL" ? "scoreMid" : "scoreLow");
+    return '<span class="pill ' + c + ' tnum">' + numTxt(score) + '/' + max + '</span>';
+  }
+  function valPill(v) {
+    if (!v || v.score === null || v.score === undefined) return '<span class="pill tn">-</span>';
+    var s = v.score;
+    var c = s >= 3 ? "t3" : (s >= 1 ? "t2" : "t0");
+    var flag = v.flag ? " !" : "";
+    var tip = (v.metric || "") + (v.metricValue != null ? " " + v.metricValue : "");
+    var iInside = "";
+    if (v.metric === "PEG") {
+      var info = "PEG (unser, gedeckelt): " + (v.peg != null ? v.peg : "-");
+      if (v.eodhdPeg != null) info += " | EODHD-PEG (roh): " + v.eodhdPeg;
+      if (v.growthRaw != null) info += " | Wachstum +1J: " + numTxt(v.growthRaw * 100) + "%";
+      if (v.growthCapped) info += " (gedeckelt auf " + numTxt(v.growthUsed * 100) + "%)";
+      iInside = '<span class="pinfo" data-tip="' + info.replace(/"/g, "&quot;") + '" onclick="showTip(event, this)">i</span>';
+    }
+    return '<span class="pill ' + c + '" title="' + tip + '">' + s + '/3' + flag + iInside + '</span>';
+  }
+  function screenValPill(r) {
+    if (r.valuationScore === null || r.valuationScore === undefined) return '<span class="pill tn">-</span>';
+    var s = r.valuationScore;
+    var c = s >= 3 ? "t3" : (s >= 1 ? "t2" : "t0");
+    var flag = r.valuationFlag ? " !" : "";
+    var tip = (r.valuationMetric || "") + (r.valuationValue != null ? " " + r.valuationValue : "");
+    return '<span class="pill ' + c + '" title="' + tip + '">' + s + '/3' + flag + '</span>';
+  }
+  // Tooltip: am angetippten "i" verankern, nach oben klappen wenn unten kein Platz
+  function showTip(ev, el) {
+    ev.stopPropagation();
+    var t = document.getElementById("tip");
+    t.textContent = el.getAttribute("data-tip");
+    t.style.display = "block";
+    var r = el.getBoundingClientRect();
+    var tw = t.offsetWidth, th = t.offsetHeight;
+    var left = Math.max(8, Math.min(r.left, window.innerWidth - tw - 12));
+    var top = r.bottom + 8;
+    if (top + th > window.innerHeight - 8) top = Math.max(8, r.top - th - 8);
+    t.style.left = left + "px";
+    t.style.top = top + "px";
+  }
+
+  // ============ Tabs ============
+  function showTab(name) {
+    var d = document.getElementById("view-depot"), s = document.getElementById("view-screener");
+    var td = document.getElementById("tab-depot"), ts = document.getElementById("tab-screener");
+    var isScr = (name === "screener");
+    s.hidden = !isScr; d.hidden = isScr;
+    ts.classList.toggle("active", isScr); td.classList.toggle("active", !isScr);
+    if (isScr && !SCREEN.loaded) loadScreen();
+  }
+
+  // ============ DEPOT ============
+  function analystCell(a) {
+    if (!a || a.upsidePct === null || a.upsidePct === undefined) return '<span class="mut">-</span>';
+    var v = a.upsidePct;
+    var txt = (v >= 0 ? "+" : "") + numTxt(v) + "%";
+    var tip = a.target != null ? ("Kursziel " + a.target) : "";
+    if (a.opportunity) return '<span class="opp" title="' + tip + '">&#9650; ' + txt + '</span>';
+    return '<span class="mut" title="' + tip + '">' + txt + '</span>';
+  }
+
+  // ---- API-Fetch (ohne Login) ----
+  async function authFetch(path, opts) {
+    opts = opts || {};
+    opts.cache = "no-store";
+    return await fetch(WORKER + path, opts);
+  }
+
+  // ---- Depot-Holdings (serverseitig in KV, geraeteuebergreifend) ----
+  var DEFAULT_HOLDINGS = [
+    { symbol: "AVGO.US", shares: 16, avg: 366.91 },
+    { symbol: "NVDA.US", shares: 132, avg: 156.76 },
+    { symbol: "RHM.XETRA", shares: 98, avg: 1213.83 },
+    { symbol: "MSFT.US", shares: 48, avg: 410.00 }
+  ];
+
+  // ---- Editor ----
+  function esc(v) { return String(v == null ? "" : v).replace(/"/g, "&quot;"); }
+  function escHtml(v) { return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+  // ---- Namenssuche (Autovervollstaendigung) ----
+  var searchTimer = null;
+  function hideSearchResults() { var b = document.getElementById("edit-search-results"); if (b) { b.hidden = true; b.innerHTML = ""; } }
+  function onSearchInput() {
+    if (searchTimer) clearTimeout(searchTimer);
+    var q = (document.getElementById("edit-search-input").value || "").trim();
+    if (q.length < 2) { hideSearchResults(); return; }
+    searchTimer = setTimeout(function () { doSearch(q); }, 300);
+  }
+  async function doSearch(q) {
+    var box = document.getElementById("edit-search-results");
+    box.hidden = false;
+    box.innerHTML = '<div class="sr-empty">Suche ...</div>';
+    try {
+      var r = await authFetch("/search?q=" + encodeURIComponent(q));
+      var d = await r.json();
+      var res = d.results || [];
+      if (!res.length) { box.innerHTML = '<div class="sr-empty">Keine Treffer.</div>'; return; }
+      box.innerHTML = res.map(function (x) {
+        var meta = x.symbol + (x.exchange ? " &middot; " + escHtml(x.exchange) : "") + (x.currency ? " &middot; " + escHtml(x.currency) : "");
+        return '<div class="sr-item" onclick="pickSearch(\'' + esc(x.symbol) + '\')">' +
+          '<div class="sr-name">' + escHtml(x.name || x.symbol) + '</div>' +
+          '<div class="sr-sym">' + meta + '</div></div>';
+      }).join("");
+    } catch (e) {
+      box.innerHTML = '<div class="sr-empty">Suche fehlgeschlagen.</div>';
+    }
+  }
+  function pickSearch(symbol) {
+    document.getElementById("edit-rows").insertAdjacentHTML("beforeend", toEditRow({ symbol: symbol, shares: "", avg: "" }));
+    document.getElementById("edit-search-input").value = "";
+    hideSearchResults();
+    var rows = document.querySelectorAll("#edit-rows .edit-row");
+    var last = rows[rows.length - 1];
+    if (last) { var sh = last.querySelector(".e-shares"); if (sh) sh.focus(); }
+  }
+  function toEditRow(h) {
+    h = h || { symbol: "", shares: "", avg: "" };
+    return '<div class="edit-row">' +
+      '<input class="e-sym" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Symbol (z.B. AAPL.US)" value="' + esc(h.symbol) + '">' +
+      '<input class="e-shares" type="text" inputmode="decimal" placeholder="Stück" value="' + esc(h.shares) + '">' +
+      '<input class="e-avg" type="text" inputmode="decimal" placeholder="Einstand" value="' + esc(h.avg) + '">' +
+      '<button class="e-del" onclick="removeEditRow(this)" aria-label="Entfernen">&times;</button>' +
+      '</div>';
+  }
+  function fillEditRows(list) {
+    document.getElementById("edit-rows").innerHTML = (list && list.length ? list : []).map(toEditRow).join("");
+  }
+  async function openEdit() {
+    document.getElementById("editpanel").hidden = false;
+    document.getElementById("edit-toggle").textContent = "Bearbeiten schließen";
+    document.getElementById("edit-rows").innerHTML = '<div class="mut" style="padding:8px 2px;font-size:12px">Lade ...</div>';
+    try {
+      var r = await authFetch("/holdings");
+      var d = await r.json();
+      fillEditRows(d.holdings || []);
+    } catch (e) {}
+  }
+  function closeEdit() {
+    document.getElementById("editpanel").hidden = true;
+    document.getElementById("edit-toggle").textContent = "Bearbeiten";
+  }
+  function toggleEdit() {
+    if (document.getElementById("editpanel").hidden) openEdit(); else closeEdit();
+  }
+  function addEditRow() {
+    document.getElementById("edit-rows").insertAdjacentHTML("beforeend", toEditRow(null));
+  }
+  function removeEditRow(btn) {
+    var row = btn.closest(".edit-row");
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function readEditRows() {
+    var out = [];
+    var rows = document.querySelectorAll("#edit-rows .edit-row");
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var sym = (r.querySelector(".e-sym").value || "").trim();
+      if (!sym) continue;
+      var shares = parseFloat((r.querySelector(".e-shares").value || "0").replace(",", "."));
+      var avg = parseFloat((r.querySelector(".e-avg").value || "0").replace(",", "."));
+      out.push({ symbol: sym, shares: isNaN(shares) ? 0 : shares, avg: isNaN(avg) ? 0 : avg });
+    }
+    return out;
+  }
+  async function saveHoldings() {
+    var list = readEditRows();
+    try {
+      await authFetch("/holdings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ holdings: list }) });
+    } catch (e) { return; }
+    closeEdit();
+    loadDepot();
+  }
+  function resetHoldings() {
+    if (!window.confirm("Depot auf die Standardliste zuruecksetzen? (wird erst beim Speichern uebernommen)")) return;
+    fillEditRows(DEFAULT_HOLDINGS.slice());
+  }
+
+  async function loadDepot() {
+    var btn = document.getElementById("refresh");
+    var st = document.getElementById("status");
+    var err = document.getElementById("error");
+    err.innerHTML = ""; btn.disabled = true; st.textContent = "Lade Daten ...";
+    try {
+      var resp = await authFetch("/portfolio");
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      var data = await resp.json();
+      document.getElementById("asof").textContent = "Stand " + data.asOf + (data.cached ? " (aus Cache)" : " (frisch)");
+      var rows = "";
+      data.positions.forEach(function (p) {
+        if (p.error) {
+          rows += '<tr><td class="l name">' + p.name + ' <span class="sym">' + p.symbol + '</span></td>' +
+            '<td class="l down" colspan="14">Fehler: ' + p.error + '</td></tr>';
+          return;
+        }
+        rows += '<tr>' +
+          '<td class="l"><span class="name">' + p.name + '</span> <span class="sym">' + p.symbol + ' - ' + p.ccy + '</span></td>' +
+          '<td class="tnum">' + fmt(p.price, 2) + '</td>' +
+          '<td class="tnum">' + fmt(p.sma50, 2) + '</td>' +
+          '<td class="tnum">' + fmt(p.sma200, 2) + '</td>' +
+          '<td>' + trendPill(p.trendScore) + '</td>' +
+          '<td>' + rslPill(p.rslScore) + '</td>' +
+          '<td>' + pzPill(p.powerScore) + '</td>' +
+          '<td>' + valPill(p.valuation) + '</td>' +
+          '<td>' + scoreAPill(p.scoreA, p.scoreAMax, p.scoreAClass) + '</td>' +
+          '<td>' + analystCell(p.analyst) + '</td>' +
+          '<td class="tnum">' + p.shares + '</td>' +
+          '<td class="tnum">' + fmt(p.avg, 2) + '</td>' +
+          '<td class="tnum">' + fmt(p.marketValue, 2) + '</td>' +
+          '<td class="tnum ' + cls(p.plAbs) + '">' + sign(p.plAbs) + '</td>' +
+          '<td class="tnum ' + cls(p.plPct) + '">' + sign(p.plPct) + ' %</td>' +
+          '</tr>';
+      });
+      document.getElementById("rows").innerHTML = rows || '<tr><td class="l mut" colspan="15">Keine Titel im Depot. Tippe auf "Bearbeiten", um welche hinzuzufuegen.</td></tr>';
+
+      var t = data.totalsByCurrency || {};
+      var cards = "";
+      if (data.totalEUR) {
+        var g = data.totalEUR;
+        var fxParts = [];
+        if (g.fx) { for (var fk in g.fx) { fxParts.push("EUR/" + fk + " " + Number(g.fx[fk]).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })); } }
+        cards += '<div class="card">' +
+          '<h3>Gesamt (EUR)' + (g.complete ? "" : " *") + '</h3>' +
+          '<div class="big ' + cls(g.plAbs) + '">' + sign(g.plAbs) + ' EUR</div>' +
+          '<div class="row"><span>Marktwert</span><span class="tnum">' + fmt(g.marketValue, 2) + ' EUR</span></div>' +
+          '<div class="row"><span>Einstand</span><span class="tnum">' + fmt(g.costBasis, 2) + ' EUR</span></div>' +
+          '<div class="row"><span>Rendite</span><span class="tnum ' + cls(g.plPct) + '">' + sign(g.plPct) + ' %</span></div>' +
+          (fxParts.length ? '<div class="row"><span>Kurs</span><span class="tnum">' + fxParts.join(" &middot; ") + '</span></div>' : '') +
+          '</div>';
+      }
+      Object.keys(t).forEach(function (ccy) {
+        var x = t[ccy];
+        cards += '<div class="card">' +
+          '<h3>Summe ' + ccy + '</h3>' +
+          '<div class="big ' + cls(x.plAbs) + '">' + sign(x.plAbs) + ' ' + ccy + '</div>' +
+          '<div class="row"><span>Marktwert</span><span class="tnum">' + fmt(x.marketValue, 2) + ' ' + ccy + '</span></div>' +
+          '<div class="row"><span>Einstand</span><span class="tnum">' + fmt(x.costBasis, 2) + ' ' + ccy + '</span></div>' +
+          '<div class="row"><span>Rendite</span><span class="tnum ' + cls(x.plPct) + '">' + sign(x.plPct) + ' %</span></div>' +
+          '</div>';
+      });
+      document.getElementById("totals").innerHTML = cards;
+      st.textContent = "Aktualisiert.";
+    } catch (e) {
+      document.getElementById("error").innerHTML =
+        '<div class="err">Konnte Daten nicht laden: ' + e.message + '\nPrüfe, ob die Worker-Adresse stimmt und der Worker läuft.</div>';
+      st.textContent = "";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ============ SCREENER ============
+  var SCREEN = { blob: null, loaded: false };
+
+  function statCard(title, val, delta, dcls) {
+    return '<div class="card kpi"><div class="k-label">' + title + '</div><div class="k-value tnum">' + val +
+      '</div><div class="k-delta ' + (dcls || "flat") + '">' + (delta || "&nbsp;") + '</div></div>';
+  }
+
+  function fillGauge(pct) {
+    var path = document.getElementById("gval");
+    if (!path || pct == null) return;
+    var len = path.getTotalLength();
+    path.style.strokeDasharray = len;
+    path.style.strokeDashoffset = len * (1 - pct / 100);
+    document.getElementById("gauge-value").innerHTML = numTxt(pct) + '<span style="font-size:18px">%</span>';
+  }
+
+  function buildSectorOptions(blob) {
+    var rows = (blob.results || []).filter(function (r) { return !r.error && r.sector; });
+    var seen = {}, secs = [];
+    rows.forEach(function (r) { if (!seen[r.sector]) { seen[r.sector] = true; secs.push(r.sector); } });
+    secs.sort();
+    var sel = document.getElementById("scr-sector");
+    var current = sel.value;
+    var html = '<option value="__all">Alle</option>';
+    secs.forEach(function (s) { html += '<option value="' + s + '">' + s + '</option>'; });
+    sel.innerHTML = html;
+    sel.value = current && (current === "__all" || seen[current]) ? current : "__all";
+  }
+
+  function renderMeta(b) {
+    var gen = b.generatedAt ? (b.generatedAt.replace("T", " ").slice(0, 16) + " UTC") : "-";
+    var idx = (b.indices && b.indices[0]) ? b.indices[0].label : "";
+    document.getElementById("scr-stamp").textContent = "Stand " + (b.asOf || "-") + " \u00b7 Lauf " + gen + (idx ? " \u00b7 " + idx : "");
+
+    var br = b.breadth || {};
+    fillGauge(br.pctAboveSma200);
+    document.getElementById("gauge-sub").textContent =
+      (br.pctAboveSma200 == null) ? "" : (br.pctAboveSma200 >= 60 ? "gesund-neutral" : (br.pctAboveSma200 >= 40 ? "gemischt" : "schwach"));
+
+    var rows = (b.results || []).filter(function (r) { return !r.error; });
+    var stark = rows.filter(function (r) { return r.scoreAClass === "STARK"; }).length;
+    var medA = median(rows.map(function (r) { return r.scoreA; }));
+
+    document.getElementById("scr-cards").innerHTML =
+      statCard("\u00dcber SMA50", (br.pctAboveSma50 != null ? numTxt(br.pctAboveSma50) + " %" : "-"), "breit getragen", "up") +
+      statCard("Gescort", (b.scored != null ? (b.scored + " / " + b.universeSize) : "-"), (b.errors ? b.errors + " ohne Historie" : "&nbsp;"), "flat") +
+      statCard("STARK", String(stark), "&ge; 75% der Punkte", "up") +
+      statCard("Median Score A", numTxt(medA), "\u00fcber alle Titel", "flat");
+  }
+
+  function renderMedians(b) {
+    var sm = b.sectorMedians || {};
+    var keys = Object.keys(sm);
+    keys.sort(function (a, c) { return (sm[c].medianScoreA || 0) - (sm[a].medianScoreA || 0); });
+    var rows = "";
+    keys.forEach(function (k) {
+      var m = sm[k];
+      rows += '<tr>' +
+        '<td class="l">' + k + '</td>' +
+        '<td class="tnum">' + m.n + '</td>' +
+        '<td class="l sector">' + (m.metric || "-") + '</td>' +
+        '<td class="tnum">' + numTxt(m.medianValuation) + '</td>' +
+        '<td class="tnum">' + numTxt(m.medianScoreA) + '</td>' +
+        '</tr>';
+    });
+    document.getElementById("scr-medians-body").innerHTML = rows || '<tr><td class="l mut" colspan="5">-</td></tr>';
+  }
+
+  function renderScreen() {
+    if (!SCREEN.blob) return;
+    var rows = (SCREEN.blob.results || []).filter(function (r) { return !r.error; });
+    var sec = document.getElementById("scr-sector").value;
+    var minA = parseFloat(document.getElementById("scr-min").value);
+    var q = (document.getElementById("scr-search").value || "").trim().toLowerCase();
+    var sortKey = document.getElementById("scr-sort").value;
+    var topN = document.getElementById("scr-top").value;
+
+    var out = rows.filter(function (r) {
+      if (sec !== "__all" && r.sector !== sec) return false;
+      if (!isNaN(minA) && !(r.scoreA >= minA)) return false;
+      if (q) { var hay = ((r.name || "") + " " + (r.symbol || "")).toLowerCase(); if (hay.indexOf(q) === -1) return false; }
+      return true;
+    });
+    out.sort(function (a, b) {
+      var av = a[sortKey], bv = b[sortKey];
+      av = (av == null ? -1 : av); bv = (bv == null ? -1 : bv);
+      return bv - av;
+    });
+    var total = out.length;
+    if (topN !== "all") out = out.slice(0, parseInt(topN, 10));
+
+    var html = "";
+    out.forEach(function (r, i) {
+      html += '<tr>' +
+        '<td class="l rank tnum">' + (i + 1) + '</td>' +
+        '<td class="l"><span class="name">' + (r.name || r.symbol) + '</span> <span class="sym">' + r.symbol + '</span></td>' +
+        '<td class="l sector">' + (r.sector || "-") + '</td>' +
+        '<td class="tnum">' + fmt(r.price, 2) + '</td>' +
+        '<td>' + trendPill(r.trendScore) + '</td>' +
+        '<td>' + rslPill(r.rslScore) + '</td>' +
+        '<td>' + pzPill(r.powerScore) + '</td>' +
+        '<td>' + screenValPill(r) + '</td>' +
+        '<td>' + scoreAPill(r.scoreA, r.scoreAMax, r.scoreAClass) + '</td>' +
+        '</tr>';
+    });
+    document.getElementById("scr-rows").innerHTML = html || '<tr><td class="l mut" colspan="9">Keine Treffer für diese Filter.</td></tr>';
+
+    var shown = out.length;
+    document.getElementById("scr-count").textContent = total + " Treffer" + (topN !== "all" && total > shown ? " (zeige Top " + shown + ")" : "");
+  }
+
+  async function loadScreen(force) {
+    var st = document.getElementById("scr-status");
+    var err = document.getElementById("scr-error");
+    err.innerHTML = ""; st.textContent = "Lade Screener ...";
+    try {
+      var resp = await authFetch("/screen-latest");
+      if (resp.status === 404) {
+        st.textContent = "";
+        document.getElementById("scr-rows").innerHTML = '<tr><td class="l mut" colspan="9">-</td></tr>';
+        err.innerHTML = '<div class="empty">Noch kein Screening-Lauf gespeichert. Der nächtliche Cron füllt die Liste - oder stoße /run-nightly einmal manuell an.</div>';
+        return;
+      }
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      var blob = await resp.json();
+      SCREEN.blob = blob; SCREEN.loaded = true;
+      buildSectorOptions(blob);
+      renderMeta(blob);
+      renderMedians(blob);
+      renderScreen();
+      st.textContent = "Aktualisiert.";
+    } catch (e) {
+      st.textContent = "";
+      err.innerHTML = '<div class="err">Konnte den Screener nicht laden: ' + e.message + '. Prüfe, ob der Worker läuft.</div>';
+    }
+  }
+
+  // ============ Init ============
+  document.documentElement.setAttribute("data-theme", theme);
+  updateThemeBtn();
+  document.addEventListener("click", function (ev) {
+    var t = document.getElementById("tip");
+    if (t) t.style.display = "none";
+    var es = document.getElementById("edit-search-results");
+    if (es && !es.hidden) {
+      var inside = (ev.target && ev.target.closest) ? ev.target.closest(".edit-search") : null;
+      if (!inside) hideSearchResults();
+    }
+  });
+  ["scr-sector", "scr-min", "scr-sort", "scr-top"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", renderScreen);
+  });
+  document.getElementById("scr-search").addEventListener("input", renderScreen);
+
+  loadDepot();
+</script>
+</body>
+</html>
